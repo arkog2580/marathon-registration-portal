@@ -1,0 +1,148 @@
+version: "3.9"
+
+# ══════════════════════════════════════════════════════════
+#  Marathon Registration Portal – Docker Compose
+#  Services: PostgreSQL, Airflow (webserver + scheduler),
+#            Streamlit Dashboard, Zookeeper + Kafka
+# ══════════════════════════════════════════════════════════
+
+x-airflow-common: &airflow-common
+  image: apache/airflow:2.8.0
+  environment: &airflow-env
+    AIRFLOW__CORE__EXECUTOR:                  LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN:      postgresql+psycopg2://marathon_user:marathon_pass@postgres/marathon_db
+    AIRFLOW__CORE__FERNET_KEY:                "${AIRFLOW__CORE__FERNET_KEY:-}"
+    AIRFLOW__CORE__DAGS_FOLDER:               /opt/airflow/dags
+    AIRFLOW__LOGGING__BASE_LOG_FOLDER:        /opt/airflow/logs
+    AIRFLOW__WEBSERVER__SECRET_KEY:           marathon_secret
+    PYTHONPATH:                               /opt/airflow/project
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./logs:/opt/airflow/logs
+    - .:/opt/airflow/project
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+
+  # ── PostgreSQL ─────────────────────────────────────────
+  postgres:
+    image: postgres:15-alpine
+    container_name: marathon-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB:       marathon_db
+      POSTGRES_USER:     marathon_user
+      POSTGRES_PASSWORD: marathon_pass
+    ports:
+      - "5432:5432"
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+      - ./database/schema.sql:/docker-entrypoint-initdb.d/01_schema.sql
+    healthcheck:
+      test:     ["CMD-SHELL", "pg_isready -U marathon_user -d marathon_db"]
+      interval: 10s
+      timeout:  5s
+      retries:  5
+
+  # ── Airflow Init ───────────────────────────────────────
+  airflow-init:
+    <<: *airflow-common
+    container_name: airflow-init
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db upgrade
+        airflow users create \
+          --username admin \
+          --firstname Admin \
+          --lastname User \
+          --role Admin \
+          --email admin@marathon.local \
+          --password admin
+    restart: on-failure
+
+  # ── Airflow Webserver ──────────────────────────────────
+  airflow-webserver:
+    <<: *airflow-common
+    container_name: airflow-webserver
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test:     ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout:  10s
+      retries:  3
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ── Airflow Scheduler ──────────────────────────────────
+  airflow-scheduler:
+    <<: *airflow-common
+    container_name: airflow-scheduler
+    command: scheduler
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+
+  # ── Streamlit Dashboard ────────────────────────────────
+  dashboard:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile.dashboard
+    container_name: marathon-dashboard
+    restart: unless-stopped
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
+      - ./dashboard:/app/dashboard
+    environment:
+      - DB_HOST=postgres
+      - DB_PORT=5432
+      - DB_NAME=marathon_db
+      - DB_USER=marathon_user
+      - DB_PASSWORD=marathon_pass
+    depends_on:
+      postgres:
+        condition: service_healthy
+    command: streamlit run dashboard/app.py --server.port 8501 --server.address 0.0.0.0
+
+  # ── Zookeeper (for Kafka) ──────────────────────────────
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: marathon-zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME:   2000
+    ports:
+      - "2181:2181"
+
+  # ── Kafka ──────────────────────────────────────────────
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: marathon-kafka
+    depends_on:
+      - zookeeper
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID:                  1
+      KAFKA_ZOOKEEPER_CONNECT:          zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS:       PLAINTEXT://localhost:9092
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE:  "true"
+
+
+volumes:
+  pg_data:
+
+networks:
+  default:
+    name: marathon-net

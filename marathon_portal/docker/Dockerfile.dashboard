@@ -1,0 +1,32 @@
+# docker/Dockerfile.dashboard
+# ─────────────────────────────
+# Lightweight Streamlit dashboard image for the Marathon Portal.
+
+FROM python:3.11-slim
+
+LABEL maintainer="data-engineering@marathon.example.com"
+LABEL description="Marathon Registration Portal – Streamlit Dashboard"
+
+WORKDIR /app
+
+# System dependencies
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        build-essential \
+        libpq-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Python dependencies
+COPY requirements.txt .
+RUN pip install --no-cache-dir -r requirements.txt
+
+# Project code
+COPY . .
+
+EXPOSE 8501
+
+HEALTHCHECK CMD curl --fail http://localhost:8501/_stcore/health || exit 1
+
+CMD ["streamlit", "run", "dashboard/app.py", \
+     "--server.port=8501", \
+     "--server.address=0.0.0.0", \
+     "--server.headless=true"]

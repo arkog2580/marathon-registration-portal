@@ -1,0 +1,57 @@
+# .gitignore — Marathon Registration Portal
+
+# ── Python ────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ── Virtual environments ───────────────────────
+.venv/
+venv/
+env/
+ENV/
+
+# ── Environment / Secrets ──────────────────────
+.env
+*.env.local
+
+# ── Logs ──────────────────────────────────────
+logs/*.log
+logs/*.log.*
+
+# ── Data (generated, not committed) ───────────
+data/raw/*.csv
+data/processed/*.csv
+data/warehouse/*.csv
+data/warehouse/*.parquet
+# Keep gitkeep placeholders
+!data/**/.gitkeep
+
+# ── IDE ───────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# ── OS ────────────────────────────────────────
+.DS_Store
+Thumbs.db
+
+# ── Testing ───────────────────────────────────
+.pytest_cache/
+.coverage
+htmlcov/
+
+# ── Docker ────────────────────────────────────
+docker/postgres-data/
+
+# ── Airflow ───────────────────────────────────
+airflow.cfg
+airflow.db
+standalone_admin_password.txt

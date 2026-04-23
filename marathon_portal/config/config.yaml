@@ -1,0 +1,100 @@
+# config/config.yaml
+# ==================
+# Central configuration for Marathon Registration Portal pipeline.
+# Sensitive values (DB credentials) are read from environment variables.
+
+project:
+  name: "Marathon Registration Portal"
+  version: "1.0.0"
+  environment: "development"   # development | staging | production
+
+# ──────────────────────────────────────────────
+# Database
+# ──────────────────────────────────────────────
+database:
+  host:     "${DB_HOST}"
+  port:     5432
+  name:     "${DB_NAME}"
+  user:     "${DB_USER}"
+  password: "${DB_PASSWORD}"
+  schema:   "marathon"
+  pool_size: 5
+  max_overflow: 10
+
+# ──────────────────────────────────────────────
+# Data Paths
+# ──────────────────────────────────────────────
+paths:
+  raw:       "data/raw"
+  processed: "data/processed"
+  warehouse: "data/warehouse"
+  logs:      "logs"
+  archive:   "data/archive"
+
+# ──────────────────────────────────────────────
+# Ingestion
+# ──────────────────────────────────────────────
+ingestion:
+  csv_files:
+    - participants.csv
+    - events.csv
+    - registrations.csv
+    - results.csv
+  api:
+    base_url:   "${API_BASE_URL}"
+    api_key:    "${API_KEY}"
+    timeout_s:  30
+    retry_max:  3
+    retry_wait: 2
+
+# ──────────────────────────────────────────────
+# Transformation
+# ──────────────────────────────────────────────
+transformation:
+  age:
+    min_valid: 10
+    max_valid: 100
+  email_regex: "^[\\w.+-]+@[\\w-]+\\.[\\w.]+$"
+  city_aliases:
+    mumbai:     "Mumbai"
+    bombay:     "Mumbai"
+    delhi:      "Delhi"
+    "new delhi": "Delhi"
+    bangalore:  "Bengaluru"
+    bengaluru:  "Bengaluru"
+    kolkata:    "Kolkata"
+    calcutta:   "Kolkata"
+    chennai:    "Chennai"
+    madras:     "Chennai"
+
+# ──────────────────────────────────────────────
+# Logging
+# ──────────────────────────────────────────────
+logging:
+  level:           "INFO"
+  format:          "%(asctime)s | %(levelname)-8s | %(name)s | %(message)s"
+  date_format:     "%Y-%m-%d %H:%M:%S"
+  rotation:        "midnight"
+  retention_days:  30
+  log_file:        "logs/pipeline.log"
+
+# ──────────────────────────────────────────────
+# AWS (optional – set env vars to activate)
+# ──────────────────────────────────────────────
+aws:
+  region:     "${AWS_REGION}"
+  s3_bucket:  "${S3_BUCKET}"
+  s3_prefix:  "marathon-portal"
+  access_key: "${AWS_ACCESS_KEY_ID}"
+  secret_key: "${AWS_SECRET_ACCESS_KEY}"
+
+# ──────────────────────────────────────────────
+# Airflow
+# ──────────────────────────────────────────────
+airflow:
+  dag_id:          "marathon_etl_pipeline"
+  schedule:        "0 2 * * *"      # 02:00 UTC daily
+  start_date:      "2024-01-01"
+  retries:         3
+  retry_delay_min: 5
+  catchup:         false
